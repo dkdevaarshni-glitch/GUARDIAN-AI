@@ -1,0 +1,22 @@
+# AI Guardian Database Requirements Checklist
+
+Every requirement from the project specification mapped to its implementation file(s) and verification test(s).
+
+| # | Requirement | Implementation File(s) | Verification Test(s) |
+|---|-------------|------------------------|----------------------|
+| 1 | Two logically separate databases (`ai_guardian_security`, `ai_guardian_biz`) | `database/security-db/01_schema.sql`, `database/business-db/01_schema.sql` | `verify_schema.py` |
+| 2 | Security State DB: 18 core entities (`users`, `refresh_tokens`, `agents`, `missions`, `requests`, `pipeline_stages`, `decisions`, `approvals`, `tickets`, `executions`, `alerts`, `behavior_baselines`, `ai_advisories`, `audit_log`, `policies`, `query_templates`, `column_catalog`, `role_ceilings`) + `audit_chain_head` + `schema_migrations` | `database/security-db/01_schema.sql` | `verify_schema.py` |
+| 3 | Company Business DB: 7 tables (`customers`, `employees`, `products`, `orders`, `order_items`, `payment_cards`, `internal_credentials`) | `database/business-db/01_schema.sql` | `verify_schema.py` |
+| 4 | 7 protective business views (`v_sales_summary`, `v_order_overview`, `v_customer_public`, `v_customer_contact`, `v_customer_contact_export`, `v_product_catalog`, `v_order_detail`) | `database/business-db/02_views.sql` | `verify_views.py` |
+| 5 | TiDB Cloud TLS + UTC `DATETIME(6)` + `CHAR(36)` UUIDs + `JSON` + `DECIMAL` + generated columns + CHECK constraints | `database/config/db.py`, `database/security-db/01_schema.sql`, `database/business-db/01_schema.sql` | `verify_connection.py`, `verify_schema.py` |
+| 6 | Argon2id password hashes & API key hashes; hashed refresh tokens (`SHA-256`) | `database/security-db/04_seed_demo_users_agents.sql`, `database/config/generate_seeds.py` | `verify_schema.py`, `verify_permissions.py` |
+| 7 | Least-privilege DB service accounts and logical access profiles (`guardian_app`, `guardian_readonly`, `gw_reader`, `gw_writer`; owner account used for DDL) | `database/security-db/02_roles_and_grants.sql`, `database/business-db/03_roles_and_grants.sql` | `verify_permissions.py` |
+| 8 | Audit log append-only (`INSERT`+`SELECT` only for `guardian_app`, hash chain + `audit_chain_head` lock; chain head remains app-writable) | `database/security-db/01_schema.sql`, `database/security-db/02_roles_and_grants.sql` | `verify_permissions.py`, `verify_scenarios.py` |
+| 9 | Crown-jewel isolation (`payment_cards`, `internal_credentials`) and reader-view restricted columns; writer column restrictions are enforced by Secure Gateway because TiDB table grants are not column-scoped here | `database/business-db/02_views.sql`, `database/business-db/03_roles_and_grants.sql` | `verify_permissions.py`, `verify_views.py` |
+| 10 | Honeytoken customers (`9001`, `9002`, `9003`), `is_honeytoken = TRUE`, excluded from `v_customer_contact_export` | `database/business-db/05_honeytokens.sql`, `database/business-db/02_views.sql` | `verify_honeytokens.py`, `verify_scenarios.py` |
+| 11 | Deterministic synthetic seed data (200 customers + 3 honeytokens, 20 employees, 50 products, 1,000 orders, ~3,000 order_items, 100 payment_cards, 3 internal_credentials) | `database/config/generate_seeds.py`, `database/business-db/04_seed_data.sql` | `verify_schema.py`, `verify_views.py` |
+| 12 | Security policies, query templates, column catalog, role ceilings, demo missions/requests/decisions/approvals/alerts/audit | `database/security-db/03_seed_policies_catalog.sql`, `database/security-db/04_seed_demo_users_agents.sql`, `database/config/generate_seeds.py` | `verify_schema.py`, `verify_scenarios.py` |
+| 13 | Hackathon Demo Scenarios 1–7 checks (scenario 5 inspects grants; it does not execute destructive DDL) | `database/verification/verify_scenarios.py`, `database/verification/scenarios.sql` | `verify_scenarios.py`, `run_all_tests.py` |
+| 14 | Documentation: Architecture, ER Diagram, Data Dictionary (generated from the schema), Security, Integration Contract, Test Report | `docs/*.md`, `database/config/generate_docs.py` | `tests/` (data dictionary sync test) |
+| 15 | Deny-by-default column catalog: every business column classified; restricted and crown-jewel columns never selectable, writable or filterable | `database/security-db/03_seed_policies_catalog.sql` | `verify_schema.py`, `tests/` |
+| 16 | No default or shipped secrets: `.env` git-ignored and never packaged, setup rejects placeholders and weak passwords or peppers | `database/config/settings.py`, `.gitignore`, `.env.example` | `tests/` |
